@@ -20,4 +20,10 @@ RUN addgroup -S app && adduser -S app -G app
 COPY --from=backend /app/backend/target/__ARTIFACT_ID__-1.0.0.jar /app/app.jar
 USER app
 EXPOSE __PORT__
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+# Low-RAM ergonomics for the rollback JVM: cap the heap at 50% of the
+# container memory limit, leaving the rest for metaspace, thread stacks and
+# native buffers, and use the low-footprint Serial GC. Request handling runs
+# on virtual threads (spring.threads.virtual.enabled), so there is no large
+# platform-thread pool to size a stack for here. Set a container memory
+# limit for MaxRAMPercentage to key off.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=50.0", "-XX:+UseSerialGC", "-jar", "/app/app.jar"]

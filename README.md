@@ -13,7 +13,8 @@ keeps the common 90% and resolves the divergences one way, on purpose:
 |---|---|---|
 | Native invocation | flat `native-maven-plugin` + `./mvnw -Pnative native:compile` | the style proven in two production Docker/CI paths; plain `mvn package` stays a JVM jar |
 | Hints | one central `NativeRuntimeHints` registrar for reflection **and** resources | single source of truth, reviewable in one file |
-| Builder args | `-J-Xmx6g`, `-H:+StaticExecutableWithDynamicLibC`, `-H:EnableURLProtocols=http,https` | runs on a bare slim-Debian image (glibc + zlib only), no sidecar `.so` files |
+| Builder args | `-J-Xmx3g` (builder heap) + `-R:MaxHeapSize=128m` (runtime heap cap), `-H:+StaticExecutableWithDynamicLibC`, `-H:EnableURLProtocols=http,https` | bounded build-time and runtime RAM; runs on a bare slim-Debian image (glibc + zlib only), no sidecar `.so` files |
+| Threads | `spring.threads.virtual.enabled=true`, `server.tomcat.max-connections=256`, Hikari pool 5 / idle 0 (with `--with-db`) | virtual threads need no platform pool; `threads.max` is inert once they are on, so connections are capped instead |
 | Docker | multi-stage build inside `Dockerfile.native` (default) or CI-built binary → GHCR (variant) | build what you deploy; the GHCR variant fits registry-pull deploys |
 | Native CI | Docker build + smoke test of the exact deployed image | catches native-only hint regressions the JVM suite cannot see |
 | Maven | wrapper (`mvnw`) always | no system-Maven or curl-a-tarball hacks in Dockerfiles |

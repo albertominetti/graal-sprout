@@ -8,11 +8,38 @@ spring:
     banner-mode: off
   lifecycle:
     timeout-per-shutdown-phase: 20s
-
+  threads:
+    virtual:
+      # Virtual threads for web/@Async handling: request threads are
+      # heap-allocated and cheap, so concurrency no longer needs a large
+      # platform-thread pool. Downstream pools (Hikari below) still bound
+      # how many requests hit the database at once.
+      enabled: true
+@@WITH_DB:START@@
+  datasource:
+    # JDBC URL (not a postgres:// URI). On Render set:
+    #   SPRING_DATASOURCE_URL=jdbc:postgresql://<host>:5432/<db>
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/appdb}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    hikari:
+      # Keep the connection pool small: every idle connection costs RAM and
+      # a Postgres backend. Excess virtual threads block cheaply instead of
+      # opening more connections.
+      maximum-pool-size: 5
+      minimum-idle: 0
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+@@WITH_DB:END@@
 server:
   # Platforms (Render etc.) inject PORT; fall back locally.
   port: ${PORT:__PORT__}
   shutdown: graceful
+  tomcat:
+    # With virtual threads enabled, server.tomcat.threads.max/min-spare have
+    # no effect (Spring Boot docs), so cap simultaneous connections instead:
+    # this is the remaining concurrency gate (default: 8192).
+    max-connections: 256
 
 management:
   endpoints:
@@ -22,13 +49,3 @@ management:
   endpoint:
     health:
       show-details: never
-@@WITH_DB:START@@
-  datasource:
-    # JDBC URL (not a postgres:// URI). On Render set:
-    #   SPRING_DATASOURCE_URL=jdbc:postgresql://<host>:5432/<db>
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/appdb}
-    username: ${SPRING_DATASOURCE_USERNAME:postgres}
-    password: ${SPRING_DATASOURCE_PASSWORD:}
-  liquibase:
-    change-log: classpath:db/changelog/db.changelog-master.yaml
-@@WITH_DB:END@@

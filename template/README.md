@@ -87,3 +87,23 @@ java -agentlib:native-image-agent=config-output-dir=/tmp/native-agent \
   (Docker smoke test, or GHCR publish for the `ghcr` variant).
 - `render.yaml` — Render blueprint for the native variant (free plan;
   the running binary needs no JVM-sized memory).
+
+### Memory and threading constraints
+
+- Build: the native-image builder heap is capped at `-J-Xmx3g` in `pom.xml`
+  (Maven itself gets `-Xmx512m` in `Dockerfile.native`). Raise the builder
+  cap if `native:compile` runs out of memory during analysis.
+- Runtime: `-R:MaxHeapSize=128m` caps the GraalVM Java heap by default
+  (override with `-Xmx` at run time). Total RSS also includes code,
+  metadata, stacks and native buffers, so size the container above the heap.
+- Threads: `spring.threads.virtual.enabled=true` handles requests on
+  virtual threads. `server.tomcat.threads.max` has **no effect** in that
+  mode, so concurrency is capped with `server.tomcat.max-connections: 256`
+  instead. Virtual threads are unbounded by design: long-running native
+  calls can still pin one to its carrier (JDK 25 no longer pins on
+  `synchronized`), so watch for that if latency degrades under load.
+@@WITH_DB:START@@
+  With the database enabled, the Hikari pool (`maximum-pool-size: 5`,
+  `minimum-idle: 0`) bounds how many requests reach Postgres at once;
+  excess virtual threads block cheaply instead of opening more connections.
+@@WITH_DB:END@@

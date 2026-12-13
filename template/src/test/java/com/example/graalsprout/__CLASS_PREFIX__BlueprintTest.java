@@ -33,6 +33,20 @@ class __CLASS_PREFIX__BlueprintTest {
     String dockerfile = Files.readString(Path.of("Dockerfile"));
     assertTrue(dockerfile.contains("eclipse-temurin:__JAVA_VERSION__-jdk"), dockerfile);
     assertTrue(dockerfile.contains("__ARTIFACT_ID__-1.0.0.jar"), dockerfile);
+    assertTrue(dockerfile.contains("-XX:MaxRAMPercentage=50.0"), dockerfile);
+    assertTrue(dockerfile.contains("-XX:+UseSerialGC"), dockerfile);
+  }
+
+  @Test
+  void nativeBuildAndRuntimeHeapStayCapped() throws Exception {
+    String pom = Files.readString(Path.of("pom.xml"));
+    // Builder heap (build-time RAM) and the executable's default runtime heap.
+    assertTrue(pom.contains("-J-Xmx3g"), pom);
+    assertTrue(pom.contains("-R:MaxHeapSize=128m"), pom);
+@@WITH_NATIVE_DOCKER:START@@
+    String dockerfile = Files.readString(Path.of("Dockerfile.native"));
+    assertTrue(dockerfile.contains("MAVEN_OPTS=\"-Xmx512m\""), dockerfile);
+@@WITH_NATIVE_DOCKER:END@@
   }
 @@WITH_RENDER:START@@
   @Test
