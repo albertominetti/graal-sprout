@@ -1,0 +1,26 @@
+# Render Blueprint: builds Dockerfile.native (GraalVM native image) on
+# Render's pipeline tier and runs the binary directly — no JVM at runtime.
+# The JVM fat-jar image remains in ./Dockerfile as the rollback path: point
+# dockerfilePath back to ./Dockerfile to revert.
+services:
+  - type: web
+    name: __RENDER_SERVICE_NAME__
+    runtime: docker
+    plan: free
+    region: __RENDER_REGION__
+    numInstances: 1
+    dockerfilePath: ./Dockerfile.native
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PORT
+        sync: false
+@@WITH_DB:START@@
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+@@WITH_DB:END@@

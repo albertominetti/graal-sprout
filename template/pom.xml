@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>__SPRING_BOOT_VERSION__</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>__GROUP_ID__</groupId>
+  <artifactId>__ARTIFACT_ID__</artifactId>
+  <version>1.0.0</version>
+  <name>__ARTIFACT_ID__</name>
+  <description>__ARTIFACT_ID__ (Java __JAVA_VERSION__ + Spring Boot, JVM jar and GraalVM native image)</description>
+
+  <properties>
+    <java.version>__JAVA_VERSION__</java.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+@@WITH_DB:START@@
+    <!-- Database access + migrations. The native image needs the Liquibase
+         changelog resources and any custom change classes registered in
+         config/NativeRuntimeHints (see README.md). -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-liquibase</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+@@WITH_DB:END@@
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <!-- GraalVM native-image support. The plugin version and, with -Pnative,
+           the process-aot / add-reachability-metadata executions come from
+           spring-boot-starter-parent's native profile. Plain `mvn package`
+           (JVM jar) is unaffected. Build the executable with:
+             ./mvnw -Pnative native:compile -DskipTests
+           Requires a GraalVM JDK __JAVA_VERSION__ (native-image) on
+           JAVA_HOME/PATH, or build via Dockerfile.native which pins
+           ghcr.io/graalvm/native-image-community:__GRAALVM_TAG__. -->
+      <plugin>
+        <groupId>org.graalvm.buildtools</groupId>
+        <artifactId>native-maven-plugin</artifactId>
+        <configuration>
+          <buildArgs>
+            <!-- Cap the native-image builder heap independently of Maven's heap.
+                 Override MAVEN_OPTS=-Xmx1g on the Docker/CI builder if RAM is tight. -->
+            <buildArg>-J-Xmx6g</buildArg>
+            <!-- Only libc/libm are linked dynamically: the binary runs on a
+                 slim glibc runtime (ca-certificates + zlib1g, see Dockerfile.native). -->
+            <buildArg>-H:+StaticExecutableWithDynamicLibC</buildArg>
+            <buildArg>-H:EnableURLProtocols=http,https</buildArg>
+          </buildArgs>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

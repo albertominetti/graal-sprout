@@ -1,0 +1,19 @@
+# Runtime image for the GraalVM native executable (GHCR variant).
+# The native binary is produced by .github/workflows/native-image.yml
+# (graalvm/setup-graalvm + `mvn -Pnative native:compile`) and copied into the
+# build context as ./__ARTIFACT_ID__ before this image is built and pushed to
+# GHCR as ghcr.io/__GITHUB_OWNER__/__ARTIFACT_ID__:native. Render (or any
+# registry consumer) then pulls that prebuilt image — no build on deploy.
+# The binary is built with -H:+StaticExecutableWithDynamicLibC (see pom.xml),
+# so the runtime only needs glibc + zlib.
+FROM docker.io/library/debian:13-slim
+
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates zlib1g \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system app && useradd --system --gid app --home-dir /app app
+
+COPY __ARTIFACT_ID__ /app/__ARTIFACT_ID__
+USER app
+EXPOSE __PORT__
+ENTRYPOINT ["/app/__ARTIFACT_ID__"]

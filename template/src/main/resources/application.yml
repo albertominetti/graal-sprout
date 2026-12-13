@@ -1,0 +1,34 @@
+spring:
+  config:
+    import:
+      - optional:file:./.env[.properties]
+  application:
+    name: __ARTIFACT_ID__
+  main:
+    banner-mode: off
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  # Platforms (Render etc.) inject PORT; fall back locally.
+  port: ${PORT:__PORT__}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+@@WITH_DB:START@@
+  datasource:
+    # JDBC URL (not a postgres:// URI). On Render set:
+    #   SPRING_DATASOURCE_URL=jdbc:postgresql://<host>:5432/<db>
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/appdb}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+@@WITH_DB:END@@

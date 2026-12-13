@@ -1,0 +1,26 @@
+# Render Blueprint: runs the prebuilt GraalVM native image from GHCR
+# (published by .github/workflows/native-image.yml). No build runs on deploy.
+# NOTE: the GHCR package must be PUBLIC for Render to pull it anonymously.
+# If it is PRIVATE, add a registry credential in Render (Workspace Settings)
+# and reference it via image.creds.
+services:
+  - type: web
+    name: __RENDER_SERVICE_NAME__
+    runtime: image
+    image:
+      url: ghcr.io/__GITHUB_OWNER__/__ARTIFACT_ID__:native
+    plan: free
+    region: __RENDER_REGION__
+    numInstances: 1
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: PORT
+        sync: false
+@@WITH_DB:START@@
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+@@WITH_DB:END@@

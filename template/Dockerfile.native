@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1
+# GraalVM native production image: GraalVM Community __GRAALVM_TAG__ compiles
+# the Spring Boot backend to a native executable, and a slim glibc runtime
+# runs it directly (no JVM). The JVM variant remains in ./Dockerfile.
+#   docker build -f Dockerfile.native -t __ARTIFACT_ID__:native .
+#   docker run --rm -p __PORT__:__PORT__ -e PORT=__PORT__ __ARTIFACT_ID__:native
+
+FROM ghcr.io/graalvm/native-image-community:__GRAALVM_TAG__ AS backend
+WORKDIR /app/backend
+COPY pom.xml mvnw ./
+COPY .mvn ./.mvn
+RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline || true
+COPY src ./src
+# pom.xml caps the native-image builder heap (-J-Xmx6g); keep Maven's own heap
+# separate so the two do not compete during the compile.
+ENV MAVEN_OPTS="-Xmx1g"
+RUN ./mvnw -B -Pnative native:compile -DskipTests \
+ && cp target/__ARTIFACT_ID__ /app/__ARTIFACT_ID__ \
+ && ls -lh /app/__ARTIFACT_ID__
+
+# The binary is built with -H:+StaticExecutableWithDynamicLibC (see pom.xml):
+# dynamically linked libraries are only glibc/libm/dl/pthread/rt and zlib.
+FROM docker.io/library/debian:13-slim
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates zlib1g \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system app && useradd --system --gid app --home-dir /app app
+COPY --from=backend /app/__ARTIFACT_ID__ /app/__ARTIFACT_ID__
+USER app
+EXPOSE __PORT__
+ENTRYPOINT ["/app/__ARTIFACT_ID__"]

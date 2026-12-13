@@ -1,0 +1,73 @@
+name: __ARTIFACT_ID__ native image
+
+# Builds the exact GraalVM native image that production deploys
+# (Dockerfile.native) and smoke-tests it end-to-end. This catches
+# native-only regressions (missing reflection/resource hints, the GraalVM
+# primitive-boolean field bug oracle/graal#12596) that the JVM suite in
+# ci.yml cannot see.
+on:
+  push:
+    paths:
+      - "src/**"
+      - "pom.xml"
+      - "Dockerfile.native"
+      - ".github/workflows/native.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "pom.xml"
+      - "Dockerfile.native"
+      - ".github/workflows/native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+@@WITH_DB:START@@
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: appdb
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d appdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+@@WITH_DB:END@@
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build native image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.native
+          tags: __ARTIFACT_ID__:native
+          load: true
+          cache-from: type=gha,scope=__ARTIFACT_ID__-native
+          cache-to: type=gha,mode=max,scope=__ARTIFACT_ID__-native
+      - name: Smoke-test native binary
+        run: |
+          set -euo pipefail
+          docker run -d --name __ARTIFACT_ID__-native -p __PORT__:__PORT__ \
+            -e PORT=__PORT__ \
+@@WITH_DB:START@@
+            -e SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/appdb \
+            -e SPRING_DATASOURCE_USERNAME=postgres \
+            -e SPRING_DATASOURCE_PASSWORD=ci-only-password \
+@@WITH_DB:END@@
+            __ARTIFACT_ID__:native
+          trap 'docker logs __ARTIFACT_ID__-native || true' ERR
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:__PORT__/actuator/health && break || sleep 1
+          done
+          curl -fsS http://127.0.0.1:__PORT__/api/hello | grep -q "Hello from __ARTIFACT_ID__"
+          docker rm -f __ARTIFACT_ID__-native
