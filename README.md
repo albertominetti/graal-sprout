@@ -13,7 +13,7 @@ keeps the common 90% and resolves the divergences one way, on purpose:
 |---|---|---|
 | Native invocation | flat `native-maven-plugin` + `./mvnw -Pnative native:compile` | the style proven in two production Docker/CI paths; plain `mvn package` stays a JVM jar |
 | Hints | one central `NativeRuntimeHints` registrar for reflection **and** resources | single source of truth, reviewable in one file |
-| Builder args | `-J-Xmx3g`, `--parallelism=2`, `-H:+StaticExecutableWithDynamicLibC`, `-H:EnableURLProtocols=http,https` | limits builder heap and parallelism; runs on slim Debian |
+| Builder args | `-J-Xmx5g`, `--parallelism=2`, `-H:+StaticExecutableWithDynamicLibC`, `-H:EnableURLProtocols=http,https` | bounds builder heap while fitting PostgreSQL/Liquibase analysis; runs on slim Debian |
 | Threads | virtual threads with profile-specific Tomcat and Hikari limits | bounds open sockets and database connections independently |
 | Docker | multi-stage build inside `Dockerfile.native` (default) or CI-built binary → GHCR (variant) | build what you deploy; the GHCR variant fits registry-pull deploys |
 | Native CI | Docker build + smoke test of the exact deployed image | catches native-only hint regressions the JVM suite cannot see |

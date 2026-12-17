@@ -90,7 +90,7 @@ java -agentlib:native-image-agent=config-output-dir=/tmp/native-agent \
 
 ### Memory and threading constraints (__MEMORY_PROFILE__)
 
-- Build: the native-image builder heap is capped at `-J-Xmx3g` in `pom.xml`
+- Build: the native-image builder heap is capped at `-J-Xmx5g` in `pom.xml`
   with two build threads. Maven gets `-Xmx512m` during native compilation
   in CI. Raise the builder
   cap if `native:compile` runs out of memory during analysis.

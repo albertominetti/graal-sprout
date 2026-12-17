@@ -85,10 +85,10 @@
         <configuration>
           <buildArgs>
             <!-- Cap the native-image builder heap independently of Maven's heap
-                 (see MAVEN_OPTS in Dockerfile.native);
-                 raise it if native:compile runs out of memory during analysis,
-                 lower it further if the build machine is RAM-constrained. -->
-            <buildArg>-J-Xmx3g</buildArg>
+                 (see MAVEN_OPTS in Dockerfile.native). 5g covers Spring Boot
+                 analysis with PostgreSQL/Liquibase; raise it if native:compile
+                 runs out of memory, lower it if the build machine is tight. -->
+            <buildArg>-J-Xmx5g</buildArg>
             <buildArg>--parallelism=2</buildArg>
             <!-- Cap the runtime Java heap (the native default is 80% of physical
                  RAM). Override at run time with -Xmx if more headroom is needed;

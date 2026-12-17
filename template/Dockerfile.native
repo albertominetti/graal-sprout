@@ -11,7 +11,7 @@ COPY pom.xml mvnw ./
 COPY .mvn ./.mvn
 RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline || true
 COPY src ./src
-# pom.xml caps the native-image builder heap (-J-Xmx3g); keep Maven's own heap
+# pom.xml caps the native-image builder heap (-J-Xmx5g); keep Maven's own heap
 # separate (and smaller) so the two do not compete during the compile.
 ENV MAVEN_OPTS="-Xmx512m"
 RUN ./mvnw -B -Pnative native:compile -DskipTests \
