@@ -13,8 +13,8 @@ keeps the common 90% and resolves the divergences one way, on purpose:
 |---|---|---|
 | Native invocation | flat `native-maven-plugin` + `./mvnw -Pnative native:compile` | the style proven in two production Docker/CI paths; plain `mvn package` stays a JVM jar |
 | Hints | one central `NativeRuntimeHints` registrar for reflection **and** resources | single source of truth, reviewable in one file |
-| Builder args | `-J-Xmx3g` (builder heap) + `-R:MaxHeapSize=128m` (runtime heap cap), `-H:+StaticExecutableWithDynamicLibC`, `-H:EnableURLProtocols=http,https` | bounded build-time and runtime RAM; runs on a bare slim-Debian image (glibc + zlib only), no sidecar `.so` files |
-| Threads | `spring.threads.virtual.enabled=true`, `server.tomcat.max-connections=256`, Hikari pool 5 / idle 0 (with `--with-db`) | virtual threads need no platform pool; `threads.max` is inert once they are on, so connections are capped instead |
+| Builder args | `-J-Xmx3g`, `--parallelism=2`, `-H:+StaticExecutableWithDynamicLibC`, `-H:EnableURLProtocols=http,https` | limits builder heap and parallelism; runs on slim Debian |
+| Threads | virtual threads with profile-specific Tomcat and Hikari limits | bounds open sockets and database connections independently |
 | Docker | multi-stage build inside `Dockerfile.native` (default) or CI-built binary → GHCR (variant) | build what you deploy; the GHCR variant fits registry-pull deploys |
 | Native CI | Docker build + smoke test of the exact deployed image | catches native-only hint regressions the JVM suite cannot see |
 | Maven | wrapper (`mvnw`) always | no system-Maven or curl-a-tarball hacks in Dockerfiles |
@@ -29,7 +29,7 @@ cd graal-sprout
 ./scripts/new-project.sh --name shop-api --group-id com.acme.shop --port 8080
 
 # with PostgreSQL + Liquibase
-./scripts/new-project.sh --name shop-api --group-id com.acme.shop --with-db
+./scripts/new-project.sh --name shop-api --group-id com.acme.shop --with-db --memory-profile micro
 
 # CI compiles natively and pushes ghcr.io/<owner>/shop-api:native; Render pulls it
 ./scripts/new-project.sh --name shop-api --group-id com.acme.shop \
@@ -51,6 +51,31 @@ native Dockerfiles, CI, an optional Render blueprint, and a README with the
 native-image maintainer checklist (registering Jackson types, the
 primitive-boolean setter bug oracle/graal#12596, build-time
 `@ConditionalOnProperty`, tracing-agent metadata regeneration).
+
+## Memory profiles and native benchmarks
+
+`--memory-profile` selects defaults at generation time. All profiles use
+virtual threads and expose only health over HTTP through Actuator. `micro`
+also disables access to all other Actuator endpoints.
+
+| Profile | Native heap | Tomcat connections | Hikari pool with `--with-db` |
+|---|---:|---:|---:|
+| micro | 96 MiB | 64 | 3 |
+| balanced (default) | 128 MiB | 256 | 5 |
+| performance | 512 MiB | 1024 | 15 |
+
+Heap limits exclude native buffers, stacks and code. Socket limits do not
+cap concurrent requests. Hikari keeps zero minimum idle connections.
+
+Repository CI builds `balanced` without a database and `micro` with PostgreSQL.
+Generated native workflows run the same benchmark before publishing or
+completing the smoke test. The Actions summary reports Docker start to
+health, idle RSS after two seconds, peak RSS sampled every 50 ms during
+load, binary and local image sizes, p95 and throughput for `/api/hello`
+(eight clients, ten seconds). Compare runs of the same profile and workload.
+Changes worse than 20% against the previous available Actions cache warn.
+`micro` also warns above 80 MiB idle, 150 MiB under load, 1 s to health or
+150 MiB image size. These are targets, not measured guarantees.
 
 ## Template layout
 

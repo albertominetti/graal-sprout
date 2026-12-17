@@ -42,7 +42,7 @@ class __CLASS_PREFIX__BlueprintTest {
     String pom = Files.readString(Path.of("pom.xml"));
     // Builder heap (build-time RAM) and the executable's default runtime heap.
     assertTrue(pom.contains("-J-Xmx3g"), pom);
-    assertTrue(pom.contains("-R:MaxHeapSize=128m"), pom);
+    assertTrue(pom.contains("-R:MaxHeapSize=__HEAP_MB__m"), pom);
 @@WITH_NATIVE_DOCKER:START@@
     String dockerfile = Files.readString(Path.of("Dockerfile.native"));
     assertTrue(dockerfile.contains("MAVEN_OPTS=\"-Xmx512m\""), dockerfile);

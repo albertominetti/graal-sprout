@@ -34,6 +34,6 @@ class __CLASS_PREFIX__ApplicationTest {
     assertThat(environment.getProperty("spring.threads.virtual.enabled", Boolean.class))
         .isTrue();
     assertThat(environment.getProperty("server.tomcat.max-connections", Integer.class))
-        .isEqualTo(256);
+        .isEqualTo(__MAX_CONNECTIONS__);
   }
 }

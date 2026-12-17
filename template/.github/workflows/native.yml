@@ -9,12 +9,14 @@ on:
   push:
     paths:
       - "src/**"
+      - "scripts/benchmark.py"
       - "pom.xml"
       - "Dockerfile.native"
       - ".github/workflows/native.yml"
   pull_request:
     paths:
       - "src/**"
+      - "scripts/benchmark.py"
       - "pom.xml"
       - "Dockerfile.native"
       - ".github/workflows/native.yml"
@@ -35,7 +37,6 @@ jobs:
           POSTGRES_DB: appdb
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: ci-only-password
-        ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres -d appdb"
           --health-interval 5s
@@ -54,20 +55,14 @@ jobs:
           load: true
           cache-from: type=gha,scope=__ARTIFACT_ID__-native
           cache-to: type=gha,mode=max,scope=__ARTIFACT_ID__-native
-      - name: Smoke-test native binary
-        run: |
-          set -euo pipefail
-          docker run -d --name __ARTIFACT_ID__-native -p __PORT__:__PORT__ \
-            -e PORT=__PORT__ \
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/sprout/__MEMORY_PROFILE__.json
+          key: bench-__MEMORY_PROFILE__-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bench-__MEMORY_PROFILE__-
+      - name: Smoke-test and benchmark native image
 @@WITH_DB:START@@
-            -e SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/appdb \
-            -e SPRING_DATASOURCE_USERNAME=postgres \
-            -e SPRING_DATASOURCE_PASSWORD=ci-only-password \
+        env:
+          POSTGRES_NETWORK: ${{ job.services.postgres.network }}
 @@WITH_DB:END@@
-            __ARTIFACT_ID__:native
-          trap 'docker logs __ARTIFACT_ID__-native || true' ERR
-          for i in $(seq 1 60); do
-            curl -fsS http://127.0.0.1:__PORT__/actuator/health && break || sleep 1
-          done
-          curl -fsS http://127.0.0.1:__PORT__/api/hello | grep -q "Hello from __ARTIFACT_ID__"
-          docker rm -f __ARTIFACT_ID__-native
+        run: python3 scripts/benchmark.py __ARTIFACT_ID__:native

@@ -2,8 +2,6 @@ name: CI
 
 # Self-test: generate projects from template/ and verify the default
 # variant end-to-end on the JVM, plus the GHCR variant's invariants.
-# (Native-image builds are exercised by each generated project's own
-# native workflow; see template/.github/workflows/.)
 
 on:
   push:
@@ -40,7 +38,51 @@ jobs:
       - name: Generate GHCR + database variant and run its blueprint invariants
         run: |
           ./scripts/new-project.sh --name ledger-api --group-id com.acme.ledger \
-            --port 9090 --with-db --native-ci ghcr --render image \
+            --port 9090 --with-db --native-ci ghcr --render image --memory-profile performance \
             --output "$RUNNER_TEMP/ledger-api"
           cd "$RUNNER_TEMP/ledger-api"
           ./mvnw -B test -Dtest=LedgerApiBlueprintTest
+
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [balanced, micro]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: appdb
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        options: >-
+          --health-cmd "pg_isready -U postgres -d appdb"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate native project
+        run: |
+          args=()
+          if [[ "${{ matrix.profile }}" == micro ]]; then args+=(--with-db); fi
+          ./scripts/new-project.sh --name smoke-api --memory-profile "${{ matrix.profile }}" \
+            --github-owner "${{ github.repository_owner }}" "${args[@]}"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./smoke-api
+          file: ./smoke-api/Dockerfile.native
+          tags: smoke-api:native
+          load: true
+          cache-from: type=gha,scope=native-${{ matrix.profile }}
+          cache-to: type=gha,mode=max,scope=native-${{ matrix.profile }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/sprout/${{ matrix.profile }}.json
+          key: bench-${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bench-${{ matrix.profile }}-
+      - name: Smoke-test and benchmark
+        env:
+          POSTGRES_NETWORK: ${{ job.services.postgres.network }}
+        run: python3 smoke-api/scripts/benchmark.py smoke-api:native

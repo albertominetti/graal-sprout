@@ -27,6 +27,13 @@ BLOCK_END_RE = re.compile(r"@@([A-Z_]+):END@@")
 DUMMY_PACKAGE_DIR = Path("com/example/graalsprout")
 DUMMY_META_DIR = Path("com.example/graal-sprout-app")
 
+# Native heap (MiB), Tomcat connections, JDBC connections.
+MEMORY_PROFILES = {
+    "micro": (96, 64, 3),
+    "balanced": (128, 256, 5),
+    "performance": (512, 1024, 15),
+}
+
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(
@@ -44,6 +51,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--java-version", default="25",
                    help="Java / GraalVM Community version (default: 25)")
     p.add_argument("--output", help="Output directory (default: ./<artifact-id>)")
+    p.add_argument("--memory-profile", choices=MEMORY_PROFILES, default="balanced",
+                   help="Native heap and connection limits (default: balanced)")
     p.add_argument("--with-db", action="store_true",
                    help="Add PostgreSQL JDBC + Liquibase and a sample changelog")
     p.add_argument("--render", choices=["docker", "image", "none"], default="docker",
@@ -150,6 +159,7 @@ def main(argv: list[str]) -> int:
     shutil.copytree(template_dir, out)
 
     flags = {
+        "MICRO": args.memory_profile == "micro",
         "WITH_DB": args.with_db,
         "WITH_RENDER": args.render != "none",
         "WITH_NATIVE_DOCKER": args.native_ci != "ghcr",
@@ -202,7 +212,12 @@ def main(argv: list[str]) -> int:
         move_tree(meta_dummy, meta_target)
 
     # --- Token substitution + conditional blocks -----------------------------
+    heap, connections, pool = MEMORY_PROFILES[args.memory_profile]
     tokens = {
+        "__MEMORY_PROFILE__": args.memory_profile,
+        "__HEAP_MB__": str(heap),
+        "__MAX_CONNECTIONS__": str(connections),
+        "__POOL_SIZE__": str(pool),
         "__GROUP_ID__": args.group_id,
         "__ARTIFACT_ID__": args.artifact_id,
         "__CLASS_PREFIX__": class_prefix,

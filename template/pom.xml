@@ -85,15 +85,16 @@
         <configuration>
           <buildArgs>
             <!-- Cap the native-image builder heap independently of Maven's heap
-                 (see MAVEN_OPTS in Dockerfile.native). 3g fits this service;
+                 (see MAVEN_OPTS in Dockerfile.native);
                  raise it if native:compile runs out of memory during analysis,
                  lower it further if the build machine is RAM-constrained. -->
             <buildArg>-J-Xmx3g</buildArg>
+            <buildArg>--parallelism=2</buildArg>
             <!-- Cap the runtime Java heap (the native default is 80% of physical
                  RAM). Override at run time with -Xmx if more headroom is needed;
                  total RSS still includes code, metadata, thread stacks and
                  native buffers on top of this heap. -->
-            <buildArg>-R:MaxHeapSize=128m</buildArg>
+            <buildArg>-R:MaxHeapSize=__HEAP_MB__m</buildArg>
             <!-- Only libc/libm are linked dynamically: the binary runs on a
                  slim glibc runtime (ca-certificates + zlib1g, see Dockerfile.native). -->
             <buildArg>-H:+StaticExecutableWithDynamicLibC</buildArg>

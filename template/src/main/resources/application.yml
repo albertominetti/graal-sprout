@@ -10,10 +10,6 @@ spring:
     timeout-per-shutdown-phase: 20s
   threads:
     virtual:
-      # Virtual threads for web/@Async handling: request threads are
-      # heap-allocated and cheap, so concurrency no longer needs a large
-      # platform-thread pool. Downstream pools (Hikari below) still bound
-      # how many requests hit the database at once.
       enabled: true
 @@WITH_DB:START@@
   datasource:
@@ -26,7 +22,7 @@ spring:
       # Keep the connection pool small: every idle connection costs RAM and
       # a Postgres backend. Excess virtual threads block cheaply instead of
       # opening more connections.
-      maximum-pool-size: 5
+      maximum-pool-size: __POOL_SIZE__
       minimum-idle: 0
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
@@ -36,16 +32,21 @@ server:
   port: ${PORT:__PORT__}
   shutdown: graceful
   tomcat:
-    # With virtual threads enabled, server.tomcat.threads.max/min-spare have
-    # no effect (Spring Boot docs), so cap simultaneous connections instead:
-    # this is the remaining concurrency gate (default: 8192).
-    max-connections: 256
+    # Limits open sockets, not the number of virtual threads.
+    max-connections: __MAX_CONNECTIONS__
 
 management:
   endpoints:
+@@MICRO:START@@
+    access:
+      default: none
+@@MICRO:END@@
     web:
       exposure:
         include: health
   endpoint:
     health:
+@@MICRO:START@@
+      access: read-only
+@@MICRO:END@@
       show-details: never

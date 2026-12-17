@@ -88,22 +88,36 @@ java -agentlib:native-image-agent=config-output-dir=/tmp/native-agent \
 - `render.yaml` — Render blueprint for the native variant (free plan;
   the running binary needs no JVM-sized memory).
 
-### Memory and threading constraints
+### Memory and threading constraints (__MEMORY_PROFILE__)
 
 - Build: the native-image builder heap is capped at `-J-Xmx3g` in `pom.xml`
-  (Maven itself gets `-Xmx512m` in `Dockerfile.native`). Raise the builder
+  with two build threads. Maven gets `-Xmx512m` during native compilation
+  in CI. Raise the builder
   cap if `native:compile` runs out of memory during analysis.
-- Runtime: `-R:MaxHeapSize=128m` caps the GraalVM Java heap by default
+- Runtime: `-R:MaxHeapSize=__HEAP_MB__m` caps the GraalVM Java heap by default
   (override with `-Xmx` at run time). Total RSS also includes code,
   metadata, stacks and native buffers, so size the container above the heap.
 - Threads: `spring.threads.virtual.enabled=true` handles requests on
   virtual threads. `server.tomcat.threads.max` has **no effect** in that
-  mode, so concurrency is capped with `server.tomcat.max-connections: 256`
-  instead. Virtual threads are unbounded by design: long-running native
+  mode. `server.tomcat.max-connections: __MAX_CONNECTIONS__` limits open sockets,
+  not concurrent requests. Long-running native
   calls can still pin one to its carrier (JDK 25 no longer pins on
   `synchronized`), so watch for that if latency degrades under load.
 @@WITH_DB:START@@
-  With the database enabled, the Hikari pool (`maximum-pool-size: 5`,
+  With the database enabled, the Hikari pool (`maximum-pool-size: __POOL_SIZE__`,
   `minimum-idle: 0`) bounds how many requests reach Postgres at once;
   excess virtual threads block cheaply instead of opening more connections.
+@@WITH_DB:END@@
+
+### Native benchmark
+
+Native CI runs `python3 scripts/benchmark.py __ARTIFACT_ID__:native` on Linux
+with a local Docker daemon. It checks health, then exercises `/api/hello`
+for 10 seconds with eight clients. The Actions summary compares results
+against the last available profile cache. Regressions above 20% warn;
+failed health checks or incorrect responses fail the job.
+@@WITH_DB:START@@
+For local runs set `POSTGRES_NETWORK` to a Docker network with a disposable
+`postgres` service configured like the CI database. The load targets the
+hello endpoint, not database queries.
 @@WITH_DB:END@@

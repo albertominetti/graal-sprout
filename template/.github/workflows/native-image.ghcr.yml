@@ -22,6 +22,18 @@ jobs:
   build-and-push-native:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+@@WITH_DB:START@@
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: appdb
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        options: >-
+          --health-cmd "pg_isready -U postgres -d appdb"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+@@WITH_DB:END@@
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,9 +47,8 @@ jobs:
           cache: maven
 
       - name: Build native executable
-        # TODO: pin build-time flags here, e.g. for @ConditionalOnProperty beans:
-        # env:
-        #   MY_FEATURE_ENABLED: 'true'
+        env:
+          MAVEN_OPTS: -Xmx512m
         run: ./mvnw -B -Pnative -DskipTests native:compile
 
       - name: Copy the executable to the build context
@@ -62,14 +73,29 @@ jobs:
             type=raw,value=native
             type=sha,prefix=native-sha-
 
-      - name: Build and push the native image
+      - name: Build native image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile.native
-          push: true
+          load: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/sprout/__MEMORY_PROFILE__.json
+          key: bench-__MEMORY_PROFILE__-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bench-__MEMORY_PROFILE__-
+      - name: Smoke-test and benchmark before publishing
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+@@WITH_DB:START@@
+          POSTGRES_NETWORK: ${{ job.services.postgres.network }}
+@@WITH_DB:END@@
+        run: |
+          python3 scripts/benchmark.py "${TAGS%%$'\n'*}"
+          while read -r tag; do docker push "$tag"; done <<< "$TAGS"
 
       - name: Trigger the Render production deploy
         if: github.ref == 'refs/heads/main'
